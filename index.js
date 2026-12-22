@@ -22,7 +22,7 @@ const pool = new Pool ({
 /*Route #1: When a GET (method) request arrives at /users (path), run this function (req = what the client sent, res = what we send back).*/
 app.get("/users", async (req, res) => {
 try {
-    const result = await pool.query('SELECT id, first_name AS "firstName", last_name AS "lastName", email FROM users'); /*run SELECT * FROM users*/
+    const result = await pool.query('SELECT id, first_name AS "firstName", last_name AS "lastName", email, major, profile_picture AS "profilePicture", graduation_year AS "graduationYear", school, bio, interests, spotify_connected AS "spotifyConnected", top_artists AS "topArtists" FROM users'); /*run SELECT * FROM users*/
     res.json(result.rows) /*send result back to client as JSON array ( grab "rows", the part with the actual data)*/
 
 } catch(error){
