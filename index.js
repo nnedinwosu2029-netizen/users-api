@@ -3,7 +3,7 @@ import "dotenv/config"; /*reads and copies each .env value into process.env (pro
 import express from "express" /*the framework for defining API routes*/
 import cors from "cors" /*allows React app (different port/server/address) call this API formt he browser */
 import { Pool } from "pg" /*the library that lets Node (which hosts/runs Express) talk to Postgres */
-import { useParams } from 'react-router-dom'
+
 
 
 
@@ -19,6 +19,7 @@ const pool = new Pool ({
 }) /*read from .env file*/
 
 const USER_COLUMNS = `id, first_name AS "firstName", last_name AS "lastName", email, major, graduation_year AS "graduationYear", bio, profile_picture AS "profilePicture", age, school, interests, instagram, clubs, spotify_connected AS "spotifyConnected", top_artists AS "topArtists"`;
+const INSERT_COLUMNS = "first_name, last_name, email, major, graduation_year, bio, profile_picture, age, school, interests, instagram, clubs, spotify_connected, top_artists";
 
 
 /*Route #1: getAllUsers (When a GET (method) request arrives at /users (path), run this function (req = what the client sent, res = what we send back).)*/
@@ -41,44 +42,76 @@ app.get("/users/:id", async (req, res) => {
         if (result.rows.length === 0){
             res.status(404).json({message: "User not found"});
         } else {
-            res.json(result.rows[0]) /*sends back single-element array*/
+            res.json(result.rows[0]) /*sends back single-element array, so grab the element*/
         }
 
     } catch (error) {
-        console.error(`Failed to fetch user ${[req.params.id]}:`, error); /*log the error*/
+        console.error(`Failed to fetch user ${req.params.id}:`, error); /*log the error*/
         res.status(500).json({message: "Internal server error"}); /*send a 500 error response so the client/browser isn't left waiting forever*/
     }
 });
 
-const INSERT_COLUMNS = "first_name, last_name, email, major, graduation_year, bio, profile_picture, age, school, interests, instagram, clubs, spotify_connected, top_artists";
 /*Route #3: createUser*/
 app.post("/users", async (req, res) => {
     const {firstName, lastName, email, major, graduationYear, bio, profilePicture, age, school, interests, instagram, clubs, spotifyConnected, topArtists} = req.body; /*deconstrcuting for ease*/
+    /*check if required fields are NULL/chekc if reuired field is missing*/
+    if (!firstName || !lastName || !email){
+        return res.status(400).json({message: "First name, last name, and email are required"});
+    }
+    
     try {
+        /*Postgres returns/sends back the row of the new user*/
         const result = await pool.query(`INSERT INTO users (${INSERT_COLUMNS}) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING ${USER_COLUMNS}`, [firstName, lastName, email, major, graduationYear, bio, profilePicture, age, school, interests, instagram, clubs, spotifyConnected, topArtists]);
-        res.status(201).json(result.rows[0]) /*sends back user object*/
-        
-
+        res.status(201).json(result.rows[0]) /*sends back the new user object*/
+    
     } catch (error) {
+        /*check for duplciate emails*/
+        if (error.code === "23505") { /*23505 is Postgres's code for breaking a UNIQUE rule, which email has, and 409 means "conflict"*/
+            return res.status(409).json({ message: "Email already in use" });
+        }
         console.error("Failed to create new user", error); /*log the error*/
         res.status(500).json({message: "Internal server error"}); /*send a 500 error response so the client/browser isn't left waiting forever*/
     }
 });
 
 /*Route #4: updateUser*/
+app.put("/users/:id", async (req, res) => {
+    const {firstName, lastName, email, major, graduationYear, bio, profilePicture, age, school, interests, instagram, clubs, spotifyConnected, topArtists} = req.body; /*deconstrcuting for ease*/
+    /*check if required fields are NULL/chekc if reuired field is missing*/
+    if (!firstName || !lastName || !email){
+        return res.status(400).json({message: "First name, last name, and email are required"});
+    }
+
+    try {
+        const result = await pool.query(`UPDATE users SET first_name = $1, last_name = $2, email = $3, major = $4, graduation_year = $5, bio = $6, profile_picture = $7, age = $8, school = $9, interests = $10, instagram = $11, clubs = $12, spotify_connected = $13, top_artists = $14  WHERE id = $15 RETURNING ${USER_COLUMNS}`, [firstName, lastName, email, major, graduationYear, bio, profilePicture, age, school, interests, instagram, clubs, spotifyConnected, topArtists, req.params.id]);
+        if (result.rows.length === 0){ /*empty row = no user had that id*/
+            res.status(404).json({message: "User not found"});
+        } else {
+            res.status(200).json(result.rows[0]) /*sends back the updated user object*/    
+        }
+    } catch (error) {
+        if (error.code === "23505") { /*23505 is Postgres's code for breaking a UNIQUE rule, which email has, and 409 means "conflict"*/
+            return res.status(409).json({ message: "Email already in use" });
+        }
+
+        console.error(`Failed to update user ${req.params.id}`, error); /*log the error*/
+        res.status(500).json({message: "Internal server error"}); /*send a 500 error response so the client/browser isn't left waiting forever*/
+    }
+});
+
 
 /*Route #5: deleteUser*/
 app.delete("/users/:id", async (req, res) => {
     try {
         const result = await pool.query("DELETE FROM users WHERE id = $1", [req.params.id]);
-        if (result.rows.length === 0){
+        if (result.rowCount === 0){ /*don't return row, so we can't chekc its length. do this instead*/
             res.status(404).json({message: "User not found"});
         } else {
-            res.status(200).json({message: `User ${[req.params.id]} successfully deleted`});
+            res.status(200).json({message: `User ${req.params.id} successfully deleted`});
         }
         
     } catch (error) {
-        console.error(`Failed to delete user ${[req.params.id]}`, error); /*log the error*/
+        console.error(`Failed to delete user ${req.params.id}`, error); /*log the error*/
         res.status(500).json({message: "Internal server error"}); /*send a 500 error response so the client/browser isn't left waiting forever*/
     }
 });
