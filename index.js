@@ -1,7 +1,7 @@
 /*import stuff we need*/
 import "dotenv/config"; /*reads and copies each .env value into process.env (process.env is where backend can access .env)*/
 import express from "express" /*the framework for defining API routes*/
-import cors from "cors" /*allows React app (different port/server/address) call this API formt he browser */
+import cors from "cors" /*allows React app (different port/server/address) to call this API form the browser */
 import { Pool } from "pg" /*the library that lets Node (which hosts/runs Express) talk to Postgres */
 
 
@@ -9,7 +9,7 @@ import { Pool } from "pg" /*the library that lets Node (which hosts/runs Express
 
 /*code that runs on every request (before the routes)*/
 const app = express(); /*creates your server application. Routes get attached to app*/
-app.use(cors()); /*adds the permission cross-server request*/
+app.use(cors()); /*adds the permission for cross-server requests*/
 app.use(express.json()); /*lets the server read JSON sent in a request body (so only needed for POST and PUT)*/
 
 /*pool keeps a few connections to the database open, so each request doesn't have to reconnect from scratch (only understands raw SQL strings (like pool.query("SELECT * FROM users")).*/
