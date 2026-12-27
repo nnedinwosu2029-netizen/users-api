@@ -4,6 +4,9 @@ import express from "express" /*the framework for defining API routes*/
 import cors from "cors" /*allows React app (different port/server/address) to call this API form the browser */
 import { Pool } from "pg" /*the library that lets Node (which hosts/runs Express) talk to Postgres */
 
+import { createClient } from "@supabase/supabase-js"; /*the function from Supabase's library that sets up a connection to FRONTROW*/
+const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY); /*lets the API query the database without writing raw SQL*/
+
 
 
 
@@ -26,13 +29,26 @@ const INSERT_COLUMNS = "first_name, last_name, email, major, graduation_year, bi
 app.get("/users", async (req, res) => {
     try {
         const result = await pool.query(`SELECT ${USER_COLUMNS} FROM users`); /*run SELECT * FROM users*/
-        res.json(result.rows) /*send result back to client as JSON array ( grab "rows", the part with the actual data)*/
+        res.json(result.rows) /*send result back to client as JSON array (grab "rows", the part with the actual data)*/
 
     } catch (error) {
         console.error("Failed to fetch users:", error); /*log the error*/
         res.status(500).json({message: "Internal server error"}); /*send a 500 error response so the client/browser isn't left waiting forever*/
         }
 });
+
+
+/*Supabase Route: users/profiles -> use for Browse compoent*/
+app.get("/users/profiles", async (req, res) => {
+    const {data, error} = await supabase.from("users").select("*, user_profiles(*)")
+    if (error) {
+        console.error("Failed to fetch users:", error); 
+        res.status(500).json({message: "Internal server error"});
+        return
+    }
+    res.json(data) /* data is already the array, so no need for ".rows". That's a pg thing.*/
+});
+
 
 
 /*Route #2: getUserById*/
