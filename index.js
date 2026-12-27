@@ -40,7 +40,7 @@ app.get("/users", async (req, res) => {
 
 /*Supabase Route: users/profiles -> use for Browse compoent*/
 app.get("/users/profiles", async (req, res) => {
-    const {data, error} = await supabase.from("users").select("*, user_profiles(*)")
+    const {data, error} = await supabase.from("users").select("id, firstName:first_name, lastName:last_name, email, user_profiles(major, graduationYear:graduation_year, bio, profilePicture:profile_picture, age, school, interests, instagram, clubs, spotifyConnected:spotify_connected, topArtists:top_artists)");
     if (error) {
         console.error("Failed to fetch users:", error); 
         res.status(500).json({message: "Internal server error"});
