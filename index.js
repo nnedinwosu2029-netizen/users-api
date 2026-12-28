@@ -101,7 +101,7 @@ app.post("/users", requireLogin, async (req, res) => {
     
     try {
         /*Postgres returns/sends back the row of the new user*/
-        const result = await pool.query(`INSERT INTO users (${INSERT_COLUMNS}) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING ${USER_COLUMNS}`, [firstName, lastName, email, major, graduationYear, bio, profilePicture, age, school, interests, instagram, clubs, spotifyConnected, topArtists, req.user.id]); //token gives you the login's id, and you store it in the auth_id column
+        const result = await pool.query(`INSERT INTO users (${INSERT_COLUMNS}) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING ${USER_COLUMNS}`, [firstName, lastName, email, major, graduationYear, bio, profilePicture, age, school, interests, instagram, clubs, spotifyConnected, topArtists, req.user.id]); //token gives you the user's login id, and you store it in the auth_id column
         res.status(201).json(result.rows[0]) /*sends back the new user object*/
     
     } catch (error) {
@@ -156,20 +156,52 @@ app.delete("/users/:id", async (req, res) => {
     }
 });
 
-/*Route #6: saveUser*/
+/*Route #6: save user (Find me: which users.id has auth_id = req.user.id, Insert: the id passed from the URL is the person you're saving.)*/
 app.post("/saves/:id", requireLogin, async (req, res) => {
-    
-    const {data, error} = await supabase.from("users").select("id, firstName:first_name, lastName:last_name, email, user_profiles(major, graduationYear:graduation_year, bio, profilePicture:profile_picture, age, school, interests, instagram, clubs, spotifyConnected:spotify_connected, topArtists:top_artists)");
-    if (error) {
-        console.error("Failed to fetch users:", error); 
+   /* find my row: the users.id whose auth_id matches the logged-in user*/
+    const {data: me, error: meError} = await supabase.from("users").select("id").eq("auth_id", `${req.user.id}`).maybeSingle(); /*find and get my row -> find and get which users.id corresponds to req.user.id (auth_id); maybeSingle(): ensures that no row gives me = null with no error*/
+    if (meError) { 
+        console.error(`Failed to find logged-in user ${req.user.id}:`, meError); 
         res.status(500).json({message: "Internal server error"});
-        return
+        return;
     }
-    const users = data.map(({user_profiles, ...user}) => ({...user, ...user_profiles})) /*profile fields come back nested in an array, so extract*/ /* ... = collects leftovers when taking apart, unpacks items when building */
-    res.json(users) /* data is already the array, so no need for ".rows". That's a pg thing.*/
+    if (!me){ /*id/user not found (no row)?*/
+        res.status(404).json({message: "User not found"});
+        return;
+    }
+    /* save: add a row saying I (me.id) saved the user in the URL */
+    const {data: save, error: saveError} = await supabase.from("saves").insert({ user_id: me.id, saved_user_id: req.params.id }).select();
+    if (saveError) { 
+        console.error(`Failed to save user ${req.params.id} saves:`, saveError); 
+        res.status(500).json({message: "Internal server error"});
+        return;
+    }
+    res.status(201).json(save) /*sends back the new save row*/
 });
 
 
+/*Route #7: unsave user*/
+app.delete("/saves/:id", requireLogin, async (req, res) => {
+    /* find my row: the users.id whose auth_id matches the logged-in user*/
+    const {data: me, error: meError} = await supabase.from("users").select("id").eq("auth_id", `${req.user.id}`).maybeSingle(); /*find and get my row -> find and get which users.id corresponds to req.user.id (auth_id); maybeSingle(): ensures that no row gives me = null with no error*/
+    if (meError) { 
+        console.error(`Failed to find logged-in user ${req.user.id}:`, meError); 
+        res.status(500).json({message: "Internal server error"});
+        return;
+    }
+    if (!me){ /*id/user not found (no row)?*/
+        res.status(404).json({message: "User not found"});
+        return;
+    }
+    /*delete the save*/
+    const { error } = await supabase.from("saves").delete().eq("user_id", `${me.id}`).eq("saved_user_id", `${req.params.id}`);
+    if (error) { 
+        console.error(`Failed to unsave user ${req.params.id}:`, error); 
+        res.status(500).json({message: "Internal server error"});
+        return;
+    }
+    res.status(200).json({message: `Save successfully deleted`});
+});
 
 
 
