@@ -18,7 +18,7 @@ app.use(express.json()); /*lets the server read JSON sent in a request body (so 
 /*pool keeps a few connections to the database open, so each request doesn't have to reconnect from scratch (only understands raw SQL strings (like pool.query("SELECT * FROM users")).*/
 const pool = new Pool ({
     connectionString: process.env.DATABASE_URL,
-    ssl: { rejectUnauthorized: false }, /*connect using encryption (Render Postgres requires encrypted connections)*/
+    ssl: { rejectUnauthorized: false }, /*means "you passed, carry on" -> connect using encryption (Render Postgres requires encrypted connections)*/
 }) /*read from .env file*/
 
 
@@ -31,19 +31,20 @@ async function requireLogin(req, res, next){
         res.status(401).json({message: "No token"});
         return;
     }
-    const { data, error } = await supabase.auth.getUser(token); /*check if token is valid*/
+    const { data, error } = await supabase.auth.getUser(token); /*check if token is valid (if we're able to get a user, token is valid) -> data is the whole box getUser sends back, and the user is inside it*/
     if (error){
         res.status(401).json({message: "Invalid token"});
         return;
     }
-    next();
+    req.user = data.user; /*.user contains login info*/
+    next(); //hands the request to the next function (one of the routes)
 }
 
 
 
 
 const USER_COLUMNS = `id, first_name AS "firstName", last_name AS "lastName", email, major, graduation_year AS "graduationYear", bio, profile_picture AS "profilePicture", age, school, interests, instagram, clubs, spotify_connected AS "spotifyConnected", top_artists AS "topArtists"`;
-const INSERT_COLUMNS = "first_name, last_name, email, major, graduation_year, bio, profile_picture, age, school, interests, instagram, clubs, spotify_connected, top_artists";
+const INSERT_COLUMNS = "first_name, last_name, email, major, graduation_year, bio, profile_picture, age, school, interests, instagram, clubs, spotify_connected, top_artists, auth_id";
 
 
 
@@ -91,7 +92,7 @@ app.get("/users/:id", async (req, res) => {
 });
 
 /*Route #3: createUser*/
-app.post("/users", async (req, res) => {
+app.post("/users", requireLogin, async (req, res) => {
     const {firstName, lastName, email, major, graduationYear, bio, profilePicture, age, school, interests, instagram, clubs, spotifyConnected, topArtists} = req.body; /*deconstrcuting for ease*/
     /*check if required fields are NULL/chekc if reuired field is missing*/
     if (!firstName || !lastName || !email){
@@ -100,7 +101,7 @@ app.post("/users", async (req, res) => {
     
     try {
         /*Postgres returns/sends back the row of the new user*/
-        const result = await pool.query(`INSERT INTO users (${INSERT_COLUMNS}) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING ${USER_COLUMNS}`, [firstName, lastName, email, major, graduationYear, bio, profilePicture, age, school, interests, instagram, clubs, spotifyConnected, topArtists]);
+        const result = await pool.query(`INSERT INTO users (${INSERT_COLUMNS}) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING ${USER_COLUMNS}`, [firstName, lastName, email, major, graduationYear, bio, profilePicture, age, school, interests, instagram, clubs, spotifyConnected, topArtists, req.user.id]); //token gives you the login's id, and you store it in the auth_id column
         res.status(201).json(result.rows[0]) /*sends back the new user object*/
     
     } catch (error) {
