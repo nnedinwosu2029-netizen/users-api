@@ -24,7 +24,7 @@ const pool = new Pool ({
 
 
 
-/*checks that the token React sends is valid (React logs in via Supabase, gets a token, sends it here; we ask Supabase if it's valid (yes → users, no → 401))*/
+/*middleware -> checks that the token React sends is valid (React logs in via Supabase, gets a token, sends it here; we ask Supabase if it's valid (yes → users, no → 401))*/
 async function requireLogin(req, res, next){
     const token = req.headers.authorization?.split(" ")[1]; /*grab the token (React sends a header that looks like Authorization: Bearer abc123. You only want abc123)*/
     if (!token){
