@@ -4,8 +4,8 @@ import express from "express" /*the framework for defining API routes*/
 import cors from "cors" /*allows React app (different port/server/address) to call this API form the browser */
 import { Pool } from "pg" /*the library that lets Node (which hosts/runs Express) talk to Postgres */
 
-import { createClient } from "@supabase/supabase-js"; /*the function from Supabase's library that sets up a connection to FRONTROW*/
-const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY); /*lets the API query the database without writing raw SQL*/
+import { createClient } from "@supabase/supabase-js"; /*the function from Supabase's library that sets up a connection to frontrow*/
+const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SECRET_KEY); /*imports supabase functions -> lets the API query the database without writing raw SQL*/
 
 
 
@@ -21,8 +21,30 @@ const pool = new Pool ({
     ssl: { rejectUnauthorized: false }, /*connect using encryption (Render Postgres requires encrypted connections)*/
 }) /*read from .env file*/
 
+
+
+
+/*checks that the token React sends is valid (React logs in via Supabase, gets a token, sends it here; we ask Supabase if it's valid (yes → users, no → 401))*/
+async function requireLogin(req, res, next){
+    const token = req.headers.authorization?.split(" ")[1]; /*grab the token (React sends a header that looks like Authorization: Bearer abc123. You only want abc123)*/
+    if (!token){
+        res.status(401).json({message: "No token"});
+        return;
+    }
+    const { data, error } = await supabase.auth.getUser(token); /*check if token is valid*/
+    if (error){
+        res.status(401).json({message: "Invalid token"});
+        return;
+    }
+    next();
+}
+
+
+
+
 const USER_COLUMNS = `id, first_name AS "firstName", last_name AS "lastName", email, major, graduation_year AS "graduationYear", bio, profile_picture AS "profilePicture", age, school, interests, instagram, clubs, spotify_connected AS "spotifyConnected", top_artists AS "topArtists"`;
 const INSERT_COLUMNS = "first_name, last_name, email, major, graduation_year, bio, profile_picture, age, school, interests, instagram, clubs, spotify_connected, top_artists";
+
 
 
 /*Route #1: getAllUsers (When a GET (method) request arrives at /users (path), run this function (req = what the client sent, res = what we send back).)*/
@@ -34,19 +56,20 @@ app.get("/users", async (req, res) => {
     } catch (error) {
         console.error("Failed to fetch users:", error); /*log the error*/
         res.status(500).json({message: "Internal server error"}); /*send a 500 error response so the client/browser isn't left waiting forever*/
-        }
+    }
 });
 
 
 /*Supabase Route: users/profiles -> use for Browse compoent*/
-app.get("/users/profiles", async (req, res) => {
+app.get("/users/profiles", requireLogin, async (req, res) => {
     const {data, error} = await supabase.from("users").select("id, firstName:first_name, lastName:last_name, email, user_profiles(major, graduationYear:graduation_year, bio, profilePicture:profile_picture, age, school, interests, instagram, clubs, spotifyConnected:spotify_connected, topArtists:top_artists)");
     if (error) {
         console.error("Failed to fetch users:", error); 
         res.status(500).json({message: "Internal server error"});
         return
     }
-    res.json(data) /* data is already the array, so no need for ".rows". That's a pg thing.*/
+    const users = data.map(({user_profiles, ...user}) => ({...user, ...user_profiles})) /*profile fields come back nested in an array, so extract*/ /* ... = collects leftovers when taking apart, unpacks items when building */
+    res.json(users) /* data is already the array, so no need for ".rows". That's a pg thing.*/
 });
 
 
@@ -131,6 +154,7 @@ app.delete("/users/:id", async (req, res) => {
         res.status(500).json({message: "Internal server error"}); /*send a 500 error response so the client/browser isn't left waiting forever*/
     }
 });
+
 
 
 
