@@ -156,6 +156,19 @@ app.delete("/users/:id", async (req, res) => {
     }
 });
 
+/*Route #6: saveUser*/
+app.post("/saves/:id", requireLogin, async (req, res) => {
+    
+    const {data, error} = await supabase.from("users").select("id, firstName:first_name, lastName:last_name, email, user_profiles(major, graduationYear:graduation_year, bio, profilePicture:profile_picture, age, school, interests, instagram, clubs, spotifyConnected:spotify_connected, topArtists:top_artists)");
+    if (error) {
+        console.error("Failed to fetch users:", error); 
+        res.status(500).json({message: "Internal server error"});
+        return
+    }
+    const users = data.map(({user_profiles, ...user}) => ({...user, ...user_profiles})) /*profile fields come back nested in an array, so extract*/ /* ... = collects leftovers when taking apart, unpacks items when building */
+    res.json(users) /* data is already the array, so no need for ".rows". That's a pg thing.*/
+});
+
 
 
 
