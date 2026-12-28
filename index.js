@@ -204,6 +204,34 @@ app.delete("/saves/:id", requireLogin, async (req, res) => {
 });
 
 
+/*Route 8: get saves (so React knows who you've saved when the page loads)*/
+app.get("/saves", requireLogin, async (req, res) => {
+    /* find my row: the users.id whose auth_id matches the logged-in user*/
+    const {data: me, error: meError} = await supabase.from("users").select("id").eq("auth_id", `${req.user.id}`).maybeSingle(); 
+    if (meError) { 
+        console.error(`Failed to find logged-in user ${req.user.id}:`, meError); 
+        res.status(500).json({message: "Internal server error"});
+        return;
+    }
+    /*id/user not found (no row)?*/
+    if (!me){ 
+        res.status(404).json({message: "User not found"});
+        return;
+    }
+
+    /*return the logged-in users saves (saved_user_id where user_id = me.id)*/
+    const {data: saves, error: savesError} = await supabase.from("saves").select("saved_user_id").eq("user_id", `${me.id}`)
+    if (savesError) { 
+        console.error(`Failed to access ${me.id} user's saves:`, savesError); 
+        res.status(500).json({message: "Internal server error"});
+        return;
+    }
+
+    const ids = saves.map((row) => (row.saved_user_id)) 
+    res.json(ids) /*sends back the logged-in user's saved ids*/
+});
+
+
 
 
 /*Use PORT from the .env (enviroment) if one is set. Otherwise, use 3000.*/
