@@ -132,25 +132,36 @@ app.post("/users", requireLogin, async (req, res) => {
 });
 
 /*Route #4: updateUser*/
-app.put("/users/:id", async (req, res) => {
+app.put("/users/:id", requireLogin, async (req, res) => {
     const {firstName, lastName, email, major, graduationYear, bio, profilePicture, age, school, interests, instagram, clubs, spotifyConnected, topArtists} = req.body; /*deconstrcuting for ease*/
     /*check if required fields are NULL/chekc if reuired field is missing*/
     if (!firstName || !lastName || !email){
         return res.status(400).json({message: "First name, last name, and email are required"});
     }
-
     try {
-        const result = await pool.query(`UPDATE users SET first_name = $1, last_name = $2, email = $3, major = $4, graduation_year = $5, bio = $6, profile_picture = $7, age = $8, school = $9, interests = $10, instagram = $11, clubs = $12, spotify_connected = $13, top_artists = $14  WHERE id = $15 RETURNING ${USER_COLUMNS}`, [firstName, lastName, email, major, graduationYear, bio, profilePicture, age, school, interests, instagram, clubs, spotifyConnected, topArtists, req.params.id]);
+        const result = await pool.query(`UPDATE users SET first_name = $1, last_name = $2, email = $3 WHERE id = $4 AND auth_id = $5 RETURNING id, first_name AS "firstName", last_name AS "lastName", email`, [firstName, lastName, email, req.params.id, req.user.id]);
         if (result.rows.length === 0){ /*empty row = no user had that id*/
-            res.status(404).json({message: "User not found"});
-        } else {
-            res.status(200).json(result.rows[0]) /*sends back the updated user object*/    
+            return res.status(404).json({message: "User not found"});
         }
+        const updatedUser = result.rows[0] /*saves the updated user object*/    
+
+        const {data: profile, error: profileError} = await supabase
+            .from("user_profiles")
+            .upsert({id: updatedUser.id, major: major , graduation_year: graduationYear, bio: bio, profile_picture: profilePicture, age: age, school: school, interests: interests, instagram: instagram, clubs: clubs, spotify_connected: spotifyConnected, top_artists: topArtists})
+            .select("major, graduationYear:graduation_year, bio, profilePicture:profile_picture, age, school, interests, instagram, clubs, spotifyConnected:spotify_connected, topArtists:top_artists")
+            .single(); 
+
+        if (profileError){
+            console.error(`Failed to update user ${req.user.id}:`, profileError); 
+            res.status(500).json({message: "Internal server error"});
+            return;
+        }
+        res.status(200).json({ ...updatedUser, ...profile }); /*send the updated user object*/
+
     } catch (error) {
         if (error.code === "23505") { /*23505 is Postgres's code for breaking a UNIQUE rule, which email has, and 409 means "conflict"*/
             return res.status(409).json({ message: "Email already in use" });
         }
-
         console.error(`Failed to update user ${req.params.id}`, error); /*log the error*/
         res.status(500).json({message: "Internal server error"}); /*send a 500 error response so the client/browser isn't left waiting forever*/
     }
