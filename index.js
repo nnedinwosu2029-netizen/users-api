@@ -169,9 +169,9 @@ app.put("/users/:id", requireLogin, async (req, res) => {
 
 
 /*Route #5: deleteUser*/
-app.delete("/users/:id", async (req, res) => {
+app.delete("/users/:id", requireLogin, async (req, res) => {
     try {
-        const result = await pool.query("DELETE FROM users WHERE id = $1", [req.params.id]);
+        const result = await pool.query("DELETE FROM users WHERE id = $1 AND auth_id = $2", [req.params.id, req.user.id]);
         if (result.rowCount === 0){ /*don't return row, so we can't chekc its length. do this instead*/
             res.status(404).json({message: "User not found"});
         } else {
