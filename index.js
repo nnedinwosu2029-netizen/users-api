@@ -213,7 +213,7 @@ app.get("/saves", requireLogin, async (req, res) => {
         res.status(500).json({message: "Internal server error"});
         return;
     }
-    /*id/user not found (no row)?*/
+    /*row not found*/
     if (!me){ 
         res.status(404).json({message: "User not found"});
         return;
@@ -227,11 +227,48 @@ app.get("/saves", requireLogin, async (req, res) => {
         return;
     }
 
-    const ids = saves.map((row) => (row.saved_user_id)) 
-    res.json(ids) /*sends back the logged-in user's saved ids*/
+    const myIds = saves.map((row) => (row.saved_user_id)) 
+    res.json(myIds) /*sends back the logged-in user's saved ids*/
 });
 
-/*Route 9: Check if mutual match*/
+/*Route 9: check if mutual match*/
+app.get("/matches", requireLogin, async (req, res) => {
+
+    /* find my row: the users.id whose auth_id matches the logged-in user*/
+    const {data: me, error: meError} = await supabase.from("users").select("id").eq("auth_id", `${req.user.id}`).maybeSingle(); 
+    if (meError) { 
+        console.error(`Failed to find logged-in user ${req.user.id}:`, meError); 
+        res.status(500).json({message: "Internal server error"});
+        return;
+    }
+
+    /*row not found*/
+    if (!me){ 
+        res.status(404).json({message: "User not found"});
+        return;
+    }
+
+    /*return the logged-in users saves (saved_user_id where user_id = me.id)*/
+    const {data: saves, error: savesError} = await supabase.from("saves").select("saved_user_id").eq("user_id", `${me.id}`)
+    if (savesError) { 
+        console.error(`Failed to access ${me.id} user's saves:`, savesError); 
+        res.status(500).json({message: "Internal server error"});
+        return;
+    }
+    const myIds = saves.map((row) => (row.saved_user_id));
+
+    /*from saves, get rows where the I am saved and the person who saved me is in my list from step*/
+    const {data: matches, error: matchesError} = await supabase.from("saves").select("user_id").eq("saved_user_id", `${me.id}`).in("user_id", myIds);
+    if (matchesError) { 
+        console.error(`Failed to find mutual matches for user ${req.user.id}:`, macthesError); 
+        res.status(500).json({message: "Internal server error"});
+        return;
+    }
+
+    const myMatches = matches.map((row) => (row.user_id));
+    res.json(myMatches) /*sends back the multialmatches*/
+});
+
 
 
 
