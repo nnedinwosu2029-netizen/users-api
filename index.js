@@ -97,17 +97,34 @@ app.post("/users", requireLogin, async (req, res) => {
     /*check if required fields are NULL/chekc if reuired field is missing*/
     if (!firstName || !lastName || !email){
         return res.status(400).json({message: "First name, last name, and email are required"});
-    }
-    
-    try {
+    }  
+    try { 
         /*Postgres returns/sends back the row of the new user*/
-        const result = await pool.query(`INSERT INTO users (${INSERT_COLUMNS}) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING ${USER_COLUMNS}`, [firstName, lastName, email, major, graduationYear, bio, profilePicture, age, school, interests, instagram, clubs, spotifyConnected, topArtists, req.user.id]); //token gives you the user's login id, and you store it in the auth_id column
-        res.status(201).json(result.rows[0]) /*sends back the new user object*/
-    
+        const result = await pool.query(
+            `INSERT INTO users (first_name, last_name, email, auth_id) 
+            VALUES ($1, $2, $3, $4) RETURNING id, first_name AS "firstName", last_name AS "lastName", email`, 
+            [firstName, lastName, email, req.user.id] //token gives you the user's login id, and you store it in the auth_id column
+        ); 
+        const newUser = result.rows[0] /*save the new user object*/
+
+        const {data: profile, error: profileError} = await supabase
+            .from("user_profiles")
+            .insert({id: newUser.id, major: major , graduation_year: graduationYear, bio: bio, profile_picture: profilePicture, age: age, school: school, interests: interests, instagram: instagram, clubs: clubs, spotify_connected: spotifyConnected, top_artists: topArtists})
+            .select("major, graduationYear:graduation_year, bio, profilePicture:profile_picture, age, school, interests, instagram, clubs, spotifyConnected:spotify_connected, topArtists:top_artists")
+            .single(); /*turns data into single object instaed of an array fo an object*/
+
+        if (profileError){
+            await pool.query("DELETE FROM users WHERE id = $1", [newUser.id]);/*delete user just made (intial info was added to users tabe so we need to remove it since htis failed*/
+            console.error(`Failed to create new user ${req.user.id}:`, profileError); 
+            res.status(500).json({message: "Internal server error"});
+            return;
+        }
+        res.status(201).json({ ...newUser, ...profile }); /*send the new user object*/
+
     } catch (error) {
         /*check for duplciate emails*/
         if (error.code === "23505") { /*23505 is Postgres's code for breaking a UNIQUE rule, which email has, and 409 means "conflict"*/
-            return res.status(409).json({ message: "Email already in use" });
+            return res.status(409).json({ message: "Profile already exists" });
         }
         console.error("Failed to create new user", error); /*log the error*/
         res.status(500).json({message: "Internal server error"}); /*send a 500 error response so the client/browser isn't left waiting forever*/
@@ -242,7 +259,7 @@ app.get("/matches", requireLogin, async (req, res) => {
         return;
     }
 
-    /*row not found*/
+    /*row does not exist*/
     if (!me){ 
         res.status(404).json({message: "User not found"});
         return;
@@ -269,6 +286,30 @@ app.get("/matches", requireLogin, async (req, res) => {
     res.json(myMatches) /*sends back the multialmatches*/
 });
 
+/*Route 10: get my profile*/
+app.get("/users/myuser", requireLogin, async (req, res) => {
+    /* find my row: the users.id whose auth_id matches the logged-in user*/
+    const {data: me, error: meError} = await supabase
+        .from("users")
+        .select("id, firstName:first_name, lastName:last_name, email, user_profiles(major, graduationYear:graduation_year, bio, profilePicture:profile_picture, age, school, interests, instagram, clubs, spotifyConnected:spotify_connected, topArtists:top_artists)")
+        .eq("auth_id", `${req.user.id}`)
+        .maybeSingle(); 
+    if (meError) { 
+        console.error(`Failed to find logged-in user ${req.user.id}:`, meError); 
+        res.status(500).json({message: "Internal server error"});
+        return;
+    }
+    /*row not found*/
+    if (!me){ 
+        res.status(404).json({message: "User not found"});
+        return;
+    }
+
+    const {user_profiles, ...user} = me
+    res.json({...user, ...user_profiles}) /*sends back the logged-in user's profile*/
+});
+
+
 
 
 
@@ -277,3 +318,6 @@ app.get("/matches", requireLogin, async (req, res) => {
 const PORT = process.env.PORT || 3000;
 /*starts the server and keeps it waiting for reuests (keeps Node running Express)*/
 app.listen(PORT, () => console.log(`API running on http://localhost:${PORT}`));
+
+
+
