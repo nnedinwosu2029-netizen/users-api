@@ -2,11 +2,9 @@
 import "dotenv/config"; /*reads and copies each .env value into process.env (process.env is where backend can access .env)*/
 import express from "express" /*the framework for defining API routes*/
 import cors from "cors" /*allows React app (different port/server/address) to call this API form the browser */
-import { Pool } from "pg" /*the library that lets Node (which hosts/runs Express) talk to Postgres */
 
-import { createClient } from "@supabase/supabase-js"; /*the function from Supabase's library that sets up a connection to frontrow*/
-const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SECRET_KEY); /*imports supabase functions -> lets the API query the database without writing raw SQL*/
-
+import { supabase, pool } from "./config/db.js"; //connections
+import { requireLogin } from "./middleware/requireLogin.js"; //middleware
 
 
 
@@ -14,32 +12,6 @@ const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SEC
 const app = express(); /*creates your server application. Routes get attached to app*/
 app.use(cors()); /*adds the permission for cross-server requests*/
 app.use(express.json()); /*lets the server read JSON sent in a request body (so only needed for POST and PUT)*/
-
-/*pool keeps a few connections to the database open, so each request doesn't have to reconnect from scratch (only understands raw SQL strings (like pool.query("SELECT * FROM users")).*/
-const pool = new Pool ({
-    connectionString: process.env.DATABASE_URL,
-    ssl: { rejectUnauthorized: false }, /*means "you passed, carry on" -> connect using encryption (Render Postgres requires encrypted connections)*/
-}) /*read from .env file*/
-
-
-
-
-/*middleware -> checks that the token React sends is valid (React logs in via Supabase, gets a token, sends it here; we ask Supabase if it's valid (yes → users, no → 401))*/
-async function requireLogin(req, res, next){
-    const token = req.headers.authorization?.split(" ")[1]; /*grab the token (React sends a header that looks like Authorization: Bearer abc123. You only want abc123)*/
-    if (!token){
-        res.status(401).json({message: "No token"});
-        return;
-    }
-    const { data, error } = await supabase.auth.getUser(token); /*check if token is valid (if we're able to get a user, token is valid) -> data is the whole box getUser sends back, and the user is inside it*/
-    if (error){
-        res.status(401).json({message: "Invalid token"});
-        return;
-    }
-    req.user = data.user; /*.user contains login info*/
-    next(); //hands the request to the next function (one of the routes)
-}
-
 
 
 
@@ -49,7 +21,7 @@ const INSERT_COLUMNS = "first_name, last_name, email, major, graduation_year, bi
 
 
 /*Route #1: getAllUsers (When a GET (method) request arrives at /users (path), run this function (req = what the client sent, res = what we send back).)*/
-app.get("/users", async (req, res) => {
+app.get("/users", requireLogin, async (req, res) => {
     try {
         const result = await pool.query(`SELECT ${USER_COLUMNS} FROM users`); /*run SELECT * FROM users*/
         res.json(result.rows) /*send result back to client as JSON array (grab "rows", the part with the actual data)*/
@@ -73,10 +45,33 @@ app.get("/users/profiles", requireLogin, async (req, res) => {
     res.json(users) /* data is already the array, so no need for ".rows". That's a pg thing.*/
 });
 
+/*Route 10: get my profile*/
+app.get("/users/myuser", requireLogin, async (req, res) => {
+    /* find my row: the users.id whose auth_id matches the logged-in user*/
+    const {data: me, error: meError} = await supabase
+        .from("users")
+        .select("id, firstName:first_name, lastName:last_name, email, user_profiles(major, graduationYear:graduation_year, bio, profilePicture:profile_picture, age, school, interests, instagram, clubs, spotifyConnected:spotify_connected, topArtists:top_artists)")
+        .eq("auth_id", `${req.user.id}`)
+        .maybeSingle(); 
+    if (meError) { 
+        console.error(`Failed to find logged-in user ${req.user.id}:`, meError); 
+        res.status(500).json({message: "Internal server error"});
+        return;
+    }
+    /*row not found*/
+    if (!me){ 
+        res.status(404).json({message: "User not found"});
+        return;
+    }
+
+    const {user_profiles, ...user} = me
+    res.json({...user, ...user_profiles}) /*sends back the logged-in user's profile*/
+});
+
 
 
 /*Route #2: getUserById*/
-app.get("/users/:id", async (req, res) => {
+app.get("/users/:id", requireLogin, async (req, res) => {
     try {
         const result = await pool.query(`SELECT ${USER_COLUMNS} FROM users WHERE id = $1`, [req.params.id]); /*$1 = placeholder for id being passed ("1" is the position of the value in the array handed over (req.params.id))*/
         if (result.rows.length === 0){
@@ -130,6 +125,8 @@ app.post("/users", requireLogin, async (req, res) => {
         res.status(500).json({message: "Internal server error"}); /*send a 500 error response so the client/browser isn't left waiting forever*/
     }
 });
+
+
 
 /*Route #4: updateUser*/
 app.put("/users/:id", requireLogin, async (req, res) => {
@@ -288,7 +285,7 @@ app.get("/matches", requireLogin, async (req, res) => {
     /*from saves, get rows where the I am saved and the person who saved me is in my list from step*/
     const {data: matches, error: matchesError} = await supabase.from("saves").select("user_id").eq("saved_user_id", `${me.id}`).in("user_id", myIds);
     if (matchesError) { 
-        console.error(`Failed to find mutual matches for user ${req.user.id}:`, macthesError); 
+        console.error(`Failed to find mutual matches for user ${req.user.id}:`, matchesError); 
         res.status(500).json({message: "Internal server error"});
         return;
     }
@@ -297,28 +294,7 @@ app.get("/matches", requireLogin, async (req, res) => {
     res.json(myMatches) /*sends back the multialmatches*/
 });
 
-/*Route 10: get my profile*/
-app.get("/users/myuser", requireLogin, async (req, res) => {
-    /* find my row: the users.id whose auth_id matches the logged-in user*/
-    const {data: me, error: meError} = await supabase
-        .from("users")
-        .select("id, firstName:first_name, lastName:last_name, email, user_profiles(major, graduationYear:graduation_year, bio, profilePicture:profile_picture, age, school, interests, instagram, clubs, spotifyConnected:spotify_connected, topArtists:top_artists)")
-        .eq("auth_id", `${req.user.id}`)
-        .maybeSingle(); 
-    if (meError) { 
-        console.error(`Failed to find logged-in user ${req.user.id}:`, meError); 
-        res.status(500).json({message: "Internal server error"});
-        return;
-    }
-    /*row not found*/
-    if (!me){ 
-        res.status(404).json({message: "User not found"});
-        return;
-    }
 
-    const {user_profiles, ...user} = me
-    res.json({...user, ...user_profiles}) /*sends back the logged-in user's profile*/
-});
 
 
 
