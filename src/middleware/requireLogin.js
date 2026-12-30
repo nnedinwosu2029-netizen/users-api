@@ -12,6 +12,10 @@ export async function requireLogin(req, res, next){
         res.status(401).json({message: "Invalid token"});
         return;
     }
+    if(!data.user.email?.toLowerCase().endsWith("@.u.northwestern.edu")){
+        res.status(403).json({message: "Northwestern email required"});
+        return;
+    }
     req.user = data.user; /*.user contains login info*/
     next(); //hands the request to the next function (one of the routes)
 }
