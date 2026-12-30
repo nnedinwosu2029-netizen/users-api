@@ -56,18 +56,17 @@ export async function getSaves (req, res){
         res.status(500).json({message: "Internal server error"});
         return;
     }
-    /*row not found*/
+
+    /*row does not exist*/
     if (!me){ 
-        res.status(404).json({message: "User not found"});
-        return;
+        return res.json([]); //return empty list
     }
     
     /*return the logged-in users saves (saved_user_id where user_id = me.id)*/
     const {data: saves, error: savesError} = await supabase.from("saves").select("saved_user_id").eq("user_id", `${me.id}`)
     if (savesError) { 
         console.error(`Failed to access ${me.id} user's saves:`, savesError); 
-        res.status(500).json({message: "Internal server error"});
-        return;
+        return res.status(500).json({message: "Internal server error"});
     }
     
     const myIds = saves.map((row) => (row.saved_user_id)) 
@@ -86,8 +85,7 @@ export async function getMatches (req, res){
 
     /*row does not exist*/
     if (!me){ 
-        res.status(404).json({message: "User not found"});
-        return;
+        return res.json([]); //return empty list
     }
 
     /*return the logged-in users saves (saved_user_id where user_id = me.id)*/
@@ -98,6 +96,10 @@ export async function getMatches (req, res){
         return;
     }
     const myIds = saves.map((row) => (row.saved_user_id));
+
+    if (myIds.length === 0) {
+        return res.json([]); //prevents .in() crash on empty list
+    }
 
     /*from saves, get rows where the I am saved and the person who saved me is in my list from step*/
     const {data: matches, error: matchesError} = await supabase.from("saves").select("user_id").eq("saved_user_id", `${me.id}`).in("user_id", myIds);
