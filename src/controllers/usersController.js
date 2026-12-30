@@ -50,8 +50,6 @@ export async function getMyUser (req, res){
 
 /*getUserById*/
 export async function getUserById (req, res){
-
-app.get("/users/:id", requireLogin, async (req, res) => {
     try {
         const result = await pool.query(`SELECT ${USER_COLUMNS} FROM users WHERE id = $1`, [req.params.id]); /*$1 = placeholder for id being passed ("1" is the position of the value in the array handed over (req.params.id))*/
         if (result.rows.length === 0){
@@ -64,8 +62,6 @@ app.get("/users/:id", requireLogin, async (req, res) => {
         console.error(`Failed to fetch user ${req.params.id}:`, error); /*log the error*/
         res.status(500).json({message: "Internal server error"}); /*send a 500 error response so the client/browser isn't left waiting forever*/
     }
-});
-
 }
 
 /*createUser*/
