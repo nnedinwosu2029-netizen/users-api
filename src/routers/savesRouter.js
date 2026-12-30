@@ -1,5 +1,5 @@
-/*routers (defines which path calls which function)*?
-import express from "express" /*the framework for defining API routes*/
+/*routers (defines which path calls which function)*/
+import { Router } from "express"; /*the framework for defining API routes*/
 import { requireLogin } from "../middleware/requireLogin.js"; //middleware
 import { saveUser, unsaveUser, getSaves, getMatches } from "../controllers/savesController.js"; //controllers
 

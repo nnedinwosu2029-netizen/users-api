@@ -1,5 +1,5 @@
 /*controllers (the functions that run when a request comes in)*/
-import { supabase } from "../config/db.js";
+import { supabase, pool } from "../config/db.js"; 
 
 const USER_COLUMNS = `id, first_name AS "firstName", last_name AS "lastName", email, major, graduation_year AS "graduationYear", bio, profile_picture AS "profilePicture", age, school, interests, instagram, clubs, spotify_connected AS "spotifyConnected", top_artists AS "topArtists"`;
 
