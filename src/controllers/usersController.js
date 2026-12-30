@@ -66,8 +66,9 @@ export async function getUserById (req, res){
 
 /*createUser*/
 export async function createUser (req, res){
-    const {firstName, lastName, email, major, graduationYear, bio, profilePicture, age, school, interests, instagram, clubs, spotifyConnected, topArtists} = req.body; /*deconstrcuting for ease*/
+    const {firstName, lastName, major, graduationYear, bio, profilePicture, age, school, interests, instagram, clubs, spotifyConnected, topArtists} = req.body; /*deconstrcuting for ease*/
     /*check if required fields are NULL/chekc if reuired field is missing*/
+    const email = req.user.email; //exclude email from req.body so user can never edit it again and siturb authentication (lock email)
     if (!firstName || !lastName || !email){
         return res.status(400).json({message: "First name, last name, and email are required"});
     }  
@@ -106,8 +107,9 @@ export async function createUser (req, res){
 
 /*updateUser*/
 export async function updateUser (req, res){
-    const {firstName, lastName, email, major, graduationYear, bio, profilePicture, age, school, interests, instagram, clubs, spotifyConnected, topArtists} = req.body; /*deconstrcuting for ease*/
+    const {firstName, lastName, major, graduationYear, bio, profilePicture, age, school, interests, instagram, clubs, spotifyConnected, topArtists} = req.body; /*deconstrcuting for ease*/
     /*check if required fields are NULL/chekc if reuired field is missing*/
+    const email = req.user.email;
     if (!firstName || !lastName || !email){
         return res.status(400).json({message: "First name, last name, and email are required"});
     }
