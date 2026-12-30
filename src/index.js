@@ -10,7 +10,9 @@ import { usersRouter } from "./routers/usersRouter.js";
 
 /*code that runs on every request (before the routes)*/
 const app = express(); /*creates your server application. Routes get attached to app*/
-app.use(cors()); /*adds the permission for cross-server requests*/
+app.use(cors({  /*adds the permission for cross-server requests*/
+  origin: ["https://disc-app-bb2fa.web.app", "http://localhost:5173"],
+}));
 app.use(express.json()); /*lets the server read JSON sent in a request body (so only needed for POST and PUT)*/
 
 app.use(savesRouter); /*accesses the routes defined inside savesRouter*/
